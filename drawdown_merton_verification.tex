@@ -1,0 +1,968 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{hyperref}
+
+\definecolor{navy}{HTML}{17365D}
+\definecolor{blue}{HTML}{3568A8}
+\definecolor{red}{HTML}{A33F35}
+\definecolor{lightblue}{HTML}{EEF4FA}
+\definecolor{lightgray}{HTML}{F4F5F7}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=navy,
+  citecolor=navy,
+  urlcolor=blue,
+  pdftitle={Merton Consumption with a Drawdown Constraint},
+  pdfauthor={Jordan Chua and Joshua Cheng}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Drawdown-constrained Merton problem}
+\rhead{Verification and simulation}
+\cfoot{\thepage}
+\setlength{\headheight}{14pt}
+
+\setlist[itemize]{topsep=3pt,itemsep=2pt,leftmargin=1.5em}
+\setlist[enumerate]{topsep=3pt,itemsep=3pt,leftmargin=1.7em}
+\allowdisplaybreaks
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{assumption}[theorem]{Assumption}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Pp}{\mathbb{P}}
+\newcommand{\Rr}{\mathbb{R}}
+\newcommand{\Ff}{\mathcal{F}}
+\newcommand{\Acal}{\mathcal{A}}
+\newcommand{\Dcal}{\mathcal{D}}
+\newcommand{\Hcal}{\mathcal{H}}
+\newcommand{\Lcal}{\mathcal{L}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\zhat}{z_{b^{-R}}}
+\newcommand{\ct}{\widehat c}
+\newcommand{\tht}{\widehat\theta}
+
+\title{\textbf{Merton Consumption with a Drawdown Constraint}\\[3mm]
+\large Correct thresholds, verification, and a domain-preserving simulation}
+\author{Jordan Chua \and Joshua Cheng}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This note gives a self-contained verification of the infinite-horizon Merton
+consumption problem with a drawdown constraint.  It also records and corrects
+the threshold typo in equation (38) of Arun (2013): the primal thresholds are
+inverse marginal-value levels, not evaluations of the marginal value at dual
+arguments.  The verification uses the state-consistent control band
+$bY_t\le c_t\le Y_t$, includes the finite-variation and jump contributions of
+the running maximum, and proves the required residual estimates rather than
+invoking monotone convergence without a sign or integrability argument.  A
+companion Python implementation computes the dual solution, checks smooth fit
+and convexity, and simulates a log-distance version of the reflected ratio so
+that the lower state boundary cannot be crossed numerically.
+
+The verification process presented in this note was written by Jordan Chua
+and Joshua Cheng.
+
+Throughout the explicit analysis, $R>0$, $R\ne1$, and the Merton
+well-posedness parameter $\gamma_M$ is strictly positive.  The logarithmic
+case $R=1$ requires a separate normalization and is not claimed here.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Corrections and conventions}
+
+The paper's closed-form dual solution can be used consistently once the dual
+and primal variables are kept distinct and the local control set is stated
+correctly.  Four points are essential for both the proof and the
+implementation.
+
+\begin{enumerate}
+  \item The dual variable is denoted by $s$, while the reduced wealth state is
+  $z=x/y$.  If
+  \[
+    J(s)=\sup_{z\ge b/r}\{v(z)-sz\},
+  \]
+  then at the optimizing pair
+  \[
+    s=v'(z),\qquad z=-J'(s).
+  \]
+
+  \item For every dual level $q>0$, define the associated \emph{primal}
+  threshold by
+  \begin{equation}\label{eq:correct-threshold-definition}
+    z_q:=(v')^{-1}(q)=-J'(q).
+  \end{equation}
+  Hence the three finite thresholds are
+  \begin{equation}\label{eq:three-thresholds}
+    \boxed{
+    \zhat=-J'(b^{-R}),\qquad
+    z_1=-J'(1),\qquad
+    z_a=-J'(a).}
+  \end{equation}
+  Equivalently,
+  \[
+    v'(\zhat)=b^{-R},\qquad v'(z_1)=1,\qquad v'(z_a)=a.
+  \]
+  Equation (38) of Arun (2013) prints
+  $z_{b-R}=v'(b^{-R})$ and $z_1=v'(1)$.  Those expressions feed a dual
+  argument into a function whose argument is primal and are therefore not
+  the threshold definitions.  The subscript $z_{b-R}$ is also ambiguous;
+  this note consistently uses $z_{b^{-R}}$.
+
+  \item At the solvency boundary, the limit is $z\downarrow b/r$, not
+  $z\downarrow0$.  The text immediately preceding equation (42) in the paper
+  contains this second typo; the displayed equation itself has the correct
+  limit.
+
+  \item At fixed $y$, the continuation Hamiltonian must optimize over
+  $c\in[by,y]$.  A displayed HJB with only $c\ge by$ omits the upper bound
+  forced by the definition of $Y$.  Also, $V_y=0$ only in the action region
+  $z\ge z_a$: although $c=y$ already for $z\ge z_1$, the interval
+  $z_1\le z<z_a$ remains a continuation region with $Y$ locally constant.
+\end{enumerate}
+
+Indeed, because $Y_t$ includes current consumption in its running maximum,
+$c_t\le Y_t$ holds pointwise.  A choice that raises consumption above the old
+maximum changes $Y$ and belongs to the singular/reflection part of the
+control, not to a fixed-$y$ local maximization.
+
+\section{Market, admissibility, and the state domain}
+
+Let $(\Omega,\Ff,(\Ff_t)_{t\ge0},\Pp)$ satisfy the usual conditions and carry a
+one-dimensional Brownian motion $W$.  The bank account earns a constant rate
+$r>0$, and the risky asset satisfies
+\[
+  \frac{\dd S_t}{S_t}=\mu\dd t+\sigma\dd W_t,
+  \qquad \sigma>0,\quad \mu>r,
+\]
+with market price of risk
+\[
+  \kappa:=\frac{\mu-r}{\sigma}.
+\]
+The control $\theta_t$ is the dollar amount invested in the risky asset, not a
+portfolio weight.  For initial wealth $X_0=x>0$, wealth evolves as
+\begin{equation}\label{eq:wealth-sde}
+  \dd X_t=\bigl(rX_t+\theta_t(\mu-r)-c_t\bigr)\dd t
+  +\sigma\theta_t\dd W_t.
+\end{equation}
+
+Given $y>0$, define the running maximum of consumption by
+\begin{equation}\label{eq:running-maximum}
+  Y_t^{y,c}:=y\vee\sup_{0\le u\le t}c_u.
+\end{equation}
+For the path regularity imposed below, $Y$ is adapted, right-continuous,
+nondecreasing, and has finite variation on compact intervals whenever it is
+finite.
+
+\begin{definition}[Admissible controls]\label{def:admissible}
+Fix $b\in(0,1)$.  A pair $(\theta,c)$ is admissible from $(x,y)$ if $\theta$ is
+progressively measurable, $c$ is nonnegative, progressively measurable, and
+c\`adl\`ag, the stochastic and Lebesgue integrals in \eqref{eq:wealth-sde} are
+well defined on every compact interval,
+\[
+  c_t\ge bY_t^{y,c}\quad\text{a.e.},
+\]
+the associated wealth is nonnegative, and the associated running maximum is
+finite on compact intervals.  We denote
+this class by $\Acal_b(x,y)$.
+\end{definition}
+
+The explicit solvency condition in Definition~\ref{def:admissible} removes a
+circular step that otherwise occurs if nonnegative wealth is used while it is
+still being proved.  It also makes the deflated wealth-plus-consumption
+process below a nonnegative local martingale, hence a supermartingale; no
+separate, undefined ``no-doubling'' clause is needed.
+
+The objective is
+\begin{equation}\label{eq:value-definition}
+  V^*(x,y):=\sup_{(\theta,c)\in\Acal_b(x,y)}
+  \E\left[\int_0^\infty e^{-\rho t}U(c_t)\dd t\right],
+  \qquad
+  U(c):=\frac{c^{1-R}}{1-R},
+\end{equation}
+where $R>0$, $R\ne1$, and $\rho>0$.
+
+\begin{proposition}[Solvency boundary]\label{prop:solvency}
+Every admissible state satisfies
+\[
+  \frac{X_t}{Y_t}\ge\frac br
+  \qquad\text{a.s. for every }t\ge0.
+\]
+Thus the natural state domain is
+\[
+  \Dcal_{b/r}:=\{(x,y)\in(0,\infty)^2:x/y\ge b/r\}.
+\]
+\end{proposition}
+
+\begin{proof}
+Let
+\[
+  \zeta_t=\exp\left(-rt-\frac12\kappa^2t-\kappa W_t\right)
+\]
+be the state-price density.  Ito's formula gives
+\[
+  \dd\left(\zeta_tX_t+\int_0^t\zeta_uc_u\dd u\right)
+  =\zeta_t(\sigma\theta_t-\kappa X_t)\dd W_t.
+\]
+The process on the left is nonnegative and is therefore a supermartingale
+under the admissibility condition.  For $T>t$,
+\begin{align*}
+  X_t
+  &\ge \E_t\left[\int_t^T\frac{\zeta_u}{\zeta_t}c_u\dd u\right]\\
+  &\ge bY_t\int_t^T e^{-r(u-t)}\dd u
+   =\frac{bY_t}{r}\bigl(1-e^{-r(T-t)}\bigr).
+\end{align*}
+The finite-horizon factor $1-e^{-r(T-t)}$ is essential.  Letting
+$T\to\infty$ proves the result.
+\end{proof}
+
+\begin{lemma}[Viability at the lower boundary]\label{lem:absorbing-boundary}
+If an admissible state reaches $X_t=bY_t/r$, then it is absorbing:
+thereafter $\theta=0$, $c=bY$, $\dd Y=0$, and both $X$ and $Y$ remain
+constant.
+\end{lemma}
+
+\begin{proof}
+Set $K:=X-bY/r\ge0$.  At $K=0$, stochastic viability of the half-line forces
+the Brownian coefficient $\sigma\theta$ to vanish.  The remaining
+finite-variation rate satisfies
+\[
+  rX-c-\frac br\frac{\dd Y}{\dd t}
+  \le bY-c\le0,
+\]
+with any singular increase of $Y$ also moving $K$ outward, in the negative
+direction.  Nonnegativity of $K$ therefore forces $c=bY$ and $\dd Y=0$.
+Then $rX-c=0$, so the state cannot leave the boundary.  The same argument
+excludes an upward jump of $Y$ there because $X$ is continuous.
+\end{proof}
+
+\section{The state-consistent HJB variational inequality}
+
+At a fixed state $(x,y)$, define
+\begin{equation}\label{eq:hamiltonian}
+\begin{split}
+  \Hcal V(x,y):=\sup_{\theta\in\Rr,\,by\le c\le y}
+  \bigg\{&-\rho V+V_x\bigl(rx+\theta(\mu-r)-c\bigr)\\
+  &+\frac12\sigma^2\theta^2V_{xx}+U(c)\bigg\}.
+\end{split}
+\end{equation}
+The continuation/singular-control variational inequality is
+\begin{equation}\label{eq:hjb-vi}
+  \boxed{\max\{V_y,\Hcal V\}=0.}
+\end{equation}
+Here $V_y\le0$ expresses that a larger inherited maximum tightens the future
+constraint.  In the continuation region, $Y$ is constant and $\Hcal V=0$.
+At the reflection boundary, increasing $Y$ is optimal and $V_y=0$.
+
+If $Y$ has a jump from $y$ to $y'>y$, the intervention inequality is
+\[
+  V(x,y')-V(x,y)\le0.
+\]
+This is the finite-increment version of $V_y\le0$.  It is also why the local
+Hamiltonian cannot optimize over $c>y$ while pretending that $y$ remains
+fixed.
+
+CRRA scaling gives a one-dimensional reduction.  For $z=x/y$, write
+\begin{equation}\label{eq:homogeneity}
+  V(x,y)=y^{1-R}v(z).
+\end{equation}
+Then
+\begin{equation}\label{eq:V-derivatives}
+  V_x=y^{-R}v',\qquad
+  V_{xx}=y^{-R-1}v'',\qquad
+  V_y=y^{-R}\bigl((1-R)v-zv'\bigr).
+\end{equation}
+The investment maximizer is
+\begin{equation}\label{eq:theta-primal}
+  \tht(x,y)=-\frac{\mu-r}{\sigma^2}\frac{V_x}{V_{xx}}
+  =-\frac{\mu-r}{\sigma^2}\,y\frac{v'}{v''}.
+\end{equation}
+
+For $s=v'(z)>0$ and $q=c/y\in[b,1]$, define
+\begin{equation}\label{eq:Phi}
+  \Phi(s):=\sup_{b\le q\le1}\{U(q)-qs\}
+  =\begin{cases}
+    U(b)-bs, & s\ge b^{-R},\\[1mm]
+    \widetilde U(s), & 1\le s\le b^{-R},\\[1mm]
+    U(1)-s, & 0<s\le1,
+  \end{cases}
+\end{equation}
+where the convex conjugate has the sign
+\begin{equation}\label{eq:conjugate}
+  \widetilde U(s)=\sup_{q>0}\{U(q)-qs\}
+  =-\frac{s^{1-R'}}{1-R'},
+  \qquad R':=\frac1R.
+\end{equation}
+In the continuation region, the reduced equation is
+\begin{equation}\label{eq:reduced-hjb}
+  -\rho v+rzv'-\frac12\kappa^2\frac{(v')^2}{v''}
+  +\Phi(v')=0.
+\end{equation}
+In the action region,
+\begin{equation}\label{eq:action-equation}
+  (1-R)v-zv'=0,
+\end{equation}
+which is equivalent to $V_y=0$.
+
+\section{Dual solution and the corrected thresholds}
+
+For $s>0$, define
+\begin{equation}\label{eq:J-definition}
+  J(s):=\sup_{z\ge b/r}\{v(z)-sz\}.
+\end{equation}
+At the optimizer,
+\begin{equation}\label{eq:dual-identities}
+  J'(s)=-z,\qquad
+  J''(s)=-\frac1{v''(z)}>0,\qquad
+  v(z)=J(s)-sJ'(s).
+\end{equation}
+In particular, the nonlinear risk term transforms as
+\begin{equation}\label{eq:risk-transform}
+  \frac{(v')^2}{v''}=-s^2J''(s),
+\end{equation}
+so the minus sign in \eqref{eq:reduced-hjb} becomes a positive second-order
+term in the dual equation.
+
+Let $-\alpha<0<1<\beta$ be the two roots of
+\begin{equation}\label{eq:Q1}
+  Q_1(t):=\frac12\kappa^2t(t-1)+(\rho-r)t-\rho.
+\end{equation}
+Let $a\in(0,1)$ and the coefficients $A,\ldots,F$ be as specified in
+Appendix~\ref{app:coefficients}.  The dual solution is
+\begin{equation}\label{eq:J-piecewise}
+J(s)=
+\begin{cases}
+  As^{1-R'}, & 0<s\le a,\\[1mm]
+  Bs^{-\alpha}+Cs^\beta-\dfrac{s}{r}+\dfrac{U(1)}{\rho},
+     & a\le s\le1,\\[3mm]
+  Ds^{-\alpha}+Es^\beta+\dfrac1{\gamma_M}\widetilde U(s),
+     & 1\le s\le b^{-R},\\[3mm]
+  Fs^{-\alpha}-\dfrac brs+\dfrac{U(b)}{\rho},
+     & b^{-R}\le s<\infty,
+\end{cases}
+\end{equation}
+where
+\begin{equation}\label{eq:gammaM}
+  \gamma_M:=\frac1R\left[
+  \rho-(1-R)\left(r+\frac{\kappa^2}{2R}\right)\right]>0.
+\end{equation}
+The quantity $\gamma_M$ is the Merton consumption/wealth propensity and
+well-posedness parameter; it is not the expected growth rate of wealth.
+
+Direct substitution shows that $J,J',J''$ match at $a$, $1$, and $b^{-R}$,
+with
+\[
+  J'<0,\qquad J''>0.
+\]
+Consequently $s\mapsto-J'(s)$ is strictly decreasing.  The corrected
+definitions \eqref{eq:three-thresholds} therefore give
+\begin{equation}\label{eq:threshold-order}
+  \frac br<\zhat<z_1<z_a.
+\end{equation}
+The value function is recovered from
+\begin{equation}\label{eq:dual-recovery}
+  v(z)=\inf_{s>0}\{J(s)+sz\},
+  \qquad J'(s(z))+z=0.
+\end{equation}
+The outer branch also makes the lower-bound value explicit.  As
+$s\to\infty$, $-J'(s)\downarrow b/r$ and
+\begin{equation}\label{eq:candidate-boundary-value}
+  v(b/r)=\lim_{s\to\infty}\bigl(J(s)-sJ'(s)\bigr)
+  =\frac{U(b)}{\rho},
+  \qquad
+  V(by/r,y)=\frac{U(by)}{\rho}.
+\end{equation}
+
+\section{Candidate controls and reflected dynamics}
+
+Set $s(z):=v'(z)$, equivalently the unique solution of
+$J'(s(z))+z=0$.  Combining \eqref{eq:Phi} and
+\eqref{eq:correct-threshold-definition} gives
+\begin{equation}\label{eq:consumption-policy}
+\ct(x,y)=
+\begin{cases}
+  by, & b/r\le z\le\zhat,\\[1mm]
+  y\,s(z)^{-1/R}, & \zhat<z\le z_1,\\[1mm]
+  y, & z_1<z\le z_a,\\[1mm]
+  x/z_a, & z>z_a,
+\end{cases}
+\qquad z=\frac xy.
+\end{equation}
+Using \eqref{eq:dual-identities}, the investment rule is
+\begin{equation}\label{eq:investment-policy}
+  \tht(x,y)=\frac{\mu-r}{\sigma^2}\,y\,s(z)J''(s(z)).
+\end{equation}
+
+The last line of \eqref{eq:consumption-policy} describes the instantaneous
+action that moves a state with $z>z_a$ to the reflection boundary.  Under the
+optimal controlled dynamics, the state itself satisfies $z\le z_a$.  More
+precisely, let
+\begin{equation}\label{eq:reflected-Y}
+  Y_t=\max\left\{y,\frac{\overline X_t}{z_a}\right\},
+  \qquad \overline X_t:=\sup_{0\le u\le t}X_u,
+\end{equation}
+and use \eqref{eq:investment-policy} and \eqref{eq:consumption-policy} in
+\eqref{eq:wealth-sde}.  If $x/y>z_a$, apply the same rule at time zero by
+replacing $y$ with $x/z_a$.
+
+At the lower boundary $z=b/r$,
+\[
+  \tht=0,\qquad \ct=bY=rX.
+\]
+Both the drift and diffusion of $Z=X/Y$ vanish there.  Thus $b/r$ is a
+degenerate, absorbing boundary for the optimally controlled ratio rather than
+a boundary that should be repaired by creating wealth after an Euler
+overshoot.
+
+\section{Verification theorem}
+
+\begin{assumption}[Candidate regularity and controlled state]\label{ass:verification}
+The function $J$ in \eqref{eq:J-piecewise} has the stated smooth fit,
+monotonicity, and convexity properties.  Its dual $v$ and the function $V$ in
+\eqref{eq:homogeneity} are $C^2$ in wealth and $C^1$ in the running maximum on
+the interiors of the relevant regions, with the one-sided derivatives needed
+at the boundaries.  The reflected system
+\eqref{eq:wealth-sde}, \eqref{eq:reflected-Y} under the candidate controls has
+a unique nonnegative strong solution, and the usual localization and moment
+bounds hold.  In particular, $\tht(x,y)/x$ and $\ct(x,y)/x$ are bounded on
+\[
+  \{(x,y):b/r\le x/y\le z_a\}.
+\]
+\end{assumption}
+
+These properties follow from the explicit formulas; the Lipschitz and strong
+existence details are the technical content of the corresponding lemmas in
+Arun (2013).  The proof below isolates exactly where they are used.
+
+\begin{lemma}[The two dual inequalities]\label{lem:dual-inequalities}
+Define
+\begin{align*}
+  G(s)&:=(1-R)J(s)+RsJ'(s),\\
+  K(s)&:=-\rho J(s)+(\rho-r)sJ'(s)
+  +\frac12\kappa^2s^2J''(s)+U(1)-s.
+\end{align*}
+Then $G(s)=0$ on $(0,a]$, $G(s)\le0$ on $[a,\infty)$, and
+$K(s)\le0$ on $(0,a]$.
+\end{lemma}
+
+\begin{proof}
+Write
+\[
+  h_\alpha:=R(\alpha+1)-1>0,
+  \qquad h_\beta:=1+R(\beta-1)>0.
+\]
+The coefficient formulas under $\gamma_M>0$ give
+$B,C,F>0$ and $D,E<0$.  On $(0,a]$, the power form
+$J(s)=As^{1-1/R}$ gives $G=0$.  On the interior-consumption interval,
+the conjugate term cancels from $G'$, and direct differentiation gives
+\[
+  G'(s)=\alpha D h_\alpha s^{-\alpha-1}
+  +\beta E h_\beta s^{\beta-1}<0,
+  \qquad 1\le s\le b^{-R}.
+\]
+On the floor interval,
+\[
+  G'(s)=-\frac br+\alpha Fh_\alpha s^{-\alpha-1}.
+\]
+This expression is decreasing in $s$ and is already negative at $b^{-R}$ by
+smooth fit with the preceding interval.
+
+It remains to check $a\le s\le1$.  There
+\begin{align*}
+  G'(s)&=\alpha Bh_\alpha s^{-\alpha-1}
+  +\beta Ch_\beta s^{\beta-1}-\frac1r,\\
+  G''(s)&=-\alpha(\alpha+1)Bh_\alpha s^{-\alpha-2}
+  +\beta(\beta-1)Ch_\beta s^{\beta-2}.
+\end{align*}
+The ratio of the positive term in $G''$ to the magnitude of the negative term
+is a positive constant times $s^{\alpha+\beta}$.  Thus $G''$ changes sign at
+most once, from negative to positive, so the maximum of $G'$ is at an
+endpoint.  Smooth fit with the action branch gives $G'(a)=0$, while smooth
+fit with the interior-consumption branch gives $G'(1)<0$.  Hence $G'\le0$ on
+$[a,1]$.  Since $G(a)=0$, the gradient inequality follows.
+
+For the other inequality, put $p:=1-1/R$ and $x:=s/a$.  On the action branch,
+the differential operator in $K$ maps $As^p$ to $-\gamma_MAs^p$.
+Matching to the ceiling equation at $a$ yields
+$\gamma_MAa^p=U(1)-a$, and therefore
+\[
+  K(s)=U(1)-ax-\bigl(U(1)-a\bigr)x^p.
+\]
+This vanishes at $x=1$.  Its derivative with respect to $x$ is
+$-a-p(U(1)-a)x^{p-1}$, whose value at one is $(1-a)/R>0$.
+For either $R>1$ or $0<R<1$, the coefficient $-p(U(1)-a)$ is positive; also
+$p-1=-1/R<0$, so $x^{p-1}\ge1$ on $(0,1]$.  The derivative is therefore
+positive throughout, and $K(s)\le K(a)=0$.
+\end{proof}
+
+\begin{lemma}[Pointwise variational inequality]\label{lem:hjb}
+The candidate $V$ satisfies \eqref{eq:hjb-vi}, with $V_x>0$, $V_{xx}<0$, and
+$V_y\le0$.
+\end{lemma}
+
+\begin{proof}
+The identities $v'=s>0$ and $v''=-1/J''<0$ imply $V_x>0$ and $V_{xx}<0$.
+The maximizer over $\theta$ is \eqref{eq:theta-primal}.  The maximizer over
+$q=c/y\in[b,1]$ is exactly the three-line rule in \eqref{eq:Phi}.  On the
+corresponding dual intervals $[b^{-R},\infty)$, $[1,b^{-R}]$, and $[a,1]$,
+substitution of \eqref{eq:J-piecewise} into the transformed version of
+\eqref{eq:reduced-hjb} gives zero.  Moreover,
+$y^RV_y=G(s)\le0$ by Lemma~\ref{lem:dual-inequalities}.  On $0<s\le a$,
+$G=0$, while the optimized fixed-$y$ Hamiltonian equals
+$y^{1-R}K(s)\le0$.  Hence both terms in \eqref{eq:hjb-vi} are nonpositive and
+the appropriate one is zero in each region.
+\end{proof}
+
+\begin{lemma}[Admissibility of the reflected feedback]\label{lem:feedback-admissible}
+The reflected feedback in \eqref{eq:consumption-policy}--
+\eqref{eq:reflected-Y} belongs to $\Acal_b(x,y)$, with the time-zero reset
+when $x/y>z_a$.
+\end{lemma}
+
+\begin{proof}
+On the reflected band, the policy has $q=\ct/Y\in[b,1]$, so
+$bY\le\ct\le Y$.  The Skorokhod regulator increases $Y$ only on
+$\{X/Y=z_a\}$.  At that boundary $s=a<1$, hence $q=1$ and $\ct=Y$.
+Since $Y$ is continuous after a possible initial reset, this support property
+and $\ct\le Y$ imply
+\[
+  Y_t=y\vee\sup_{0\le u\le t}\ct_u.
+\]
+If $x/y>z_a$, set $Y_0=x/z_a$ and $\ct_0=Y_0$; this supplies the same identity
+at time zero while leaving wealth unchanged.  Continuity of the matched
+feedback rules and their bounded ratios in Assumption~\ref{ass:verification}
+give local integrability.  The assumed strong solution is nonnegative and has
+finite $Y$ on compact intervals, completing the admissibility check.
+\end{proof}
+
+For an admissible control, set $Y_{0-}:=y$ and $\Xi_{0-}:=V(x,y)$, and for
+$t\ge0$ define the Bellman process
+\begin{equation}\label{eq:bellman-process}
+  \Xi_t:=\int_0^t e^{-\rho u}U(c_u)\dd u
+  +e^{-\rho t}V(X_t,Y_t).
+\end{equation}
+If $c_0>y$, its time-zero jump is
+$\Xi_0-\Xi_{0-}=V(x,Y_0)-V(x,y)\le0$.
+
+\begin{lemma}[Upper bound for every admissible control]\label{lem:upper-bound}
+For every $(\theta,c)\in\Acal_b(x,y)$, $\Xi$ is a supermartingale and
+\begin{equation}\label{eq:verification-upper}
+  V(x,y)\ge
+  \E\left[\int_0^\infty e^{-\rho t}U(c_t)\dd t\right].
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Use the generalized Ito formula for a continuous semimartingale $X$ and a
+right-continuous, nondecreasing finite-variation process $Y$.  The marginal
+value $v'(z)$ diverges as $z\downarrow b/r$, so this step must be localized at
+the actual singularity.  For $\varepsilon>0$, stop at
+\[
+  \tau_\varepsilon:=\inf\{t:X_t/Y_t\le b/r+\varepsilon\},
+\]
+and also at
+\[
+  \eta_n:=n\wedge\inf\left\{t:
+  X_t+Y_t\ge n\ \text{or}\
+  \int_0^t e^{-2\rho u}\sigma^2\theta_u^2
+  V_x(X_u,Y_{u-})^2\dd u\ge n\right\}.
+\]
+Formula \eqref{eq:generalized-ito} is first applied at
+$T\wedge\tau_\varepsilon\wedge\eta_n$; the stopped arguments are suppressed
+there for readability:
+\begin{samepage}
+\begin{align}\label{eq:generalized-ito}
+  \Xi_T-\Xi_{0-}
+  ={}&\int_0^T e^{-\rho t}\sigma\theta_tV_x(X_t,Y_{t-})\dd W_t\\
+  &+\int_0^T e^{-\rho t}\Lcal^{\theta_t,c_t}V(X_t,Y_t)\dd t\nonumber\\
+  &+\int_0^T e^{-\rho t}V_y(X_t,Y_{t-})\dd Y_t^c\nonumber\\
+  &+\sum_{0\le t\le T}e^{-\rho t}
+  \bigl[V(X_t,Y_t)-V(X_t,Y_{t-})\bigr],\nonumber
+\end{align}
+\end{samepage}
+where $Y^c$ is the continuous finite-variation part and
+\begin{align*}
+  \Lcal^{\theta,c}V
+  :={}&-\rho V+V_x(rx+\theta(\mu-r)-c)
+  +\frac12\sigma^2\theta^2V_{xx}+U(c).
+\end{align*}
+Because $c_t\in[bY_t,Y_t]$ almost everywhere, Lemma~\ref{lem:hjb} gives
+$\Lcal^{\theta_t,c_t}V\le0$.  Also $V_y\le0$ and $V$ is nonincreasing in its
+second argument, so every finite-variation and jump term in
+\eqref{eq:generalized-ito} is nonpositive.  Thus each stopped process is a
+supermartingale.
+
+It is bounded below.  Proposition~\ref{prop:solvency}, monotonicity in wealth,
+and the boundary value give
+\[
+  V(X_t,Y_t)\ge V(bY_t/r,Y_t)=\frac{U(bY_t)}{\rho}
+  \ge\frac{U(by)}{\rho}.
+\]
+Since $c_t\ge bY_t\ge by$ and $U$ is increasing,
+\[
+  \Xi_t\ge
+  \int_0^t e^{-\rho u}U(by)\dd u
+  +e^{-\rho t}\frac{U(by)}{\rho}
+  =\frac{U(by)}{\rho}>-\infty.
+\]
+This uniform lower bound permits the limits $n\to\infty$ and then
+$\varepsilon\downarrow0$ by conditional Fatou.  If the lower boundary is
+reached, Lemma~\ref{lem:absorbing-boundary} and
+\eqref{eq:candidate-boundary-value} show that $\Xi$ remains constant
+thereafter.  Hence no post-stopping term is lost.  The unstopped $\Xi$ is
+therefore a local supermartingale bounded below, and thus a supermartingale.
+
+For the residual term,
+\begin{equation}\label{eq:arbitrary-residual}
+  \liminf_{T\to\infty}
+  \E[e^{-\rho T}V(X_T,Y_T)]\ge0.
+\end{equation}
+If $R<1$, the candidate value is nonnegative.  If $R>1$, it is nonpositive
+and the preceding lower bound, multiplied by $e^{-\rho T}$, converges to zero.
+Taking expectations in the supermartingale inequality and then passing to the
+limit proves \eqref{eq:verification-upper}.  The utility has a fixed sign for
+$R\ne1$, so the infinite-horizon integral is handled by monotone convergence
+applied to $U$ when $R<1$ and to $-U$ when $R>1$, together with
+\eqref{eq:arbitrary-residual}.
+\end{proof}
+
+\begin{lemma}[Equality for the candidate controls]\label{lem:equality}
+Let $(X,Y)$ be the reflected strong solution under $(\tht,\ct)$.  Then
+\begin{equation}\label{eq:verification-equality}
+  V(x,y)=
+  \E\left[\int_0^\infty e^{-\rho t}U(\ct(X_t,Y_t))\dd t\right].
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Lemma~\ref{lem:feedback-admissible} first ensures that the candidate is an
+admissible control.  If $x/y>z_a$, increase the inherited maximum at time zero
+to $\bar y=x/z_a$.  Along $y\le u\le\bar y$, the state remains in the action
+region and $V_y(x,u)=0$, so
+$V(x,y)=V(x,\bar y)$.  The time-zero Bellman jump is therefore zero and wealth
+is unchanged.  After this reset, $Y$ is continuous.
+
+If the state starts at $b/r$, equality follows directly from
+Lemma~\ref{lem:absorbing-boundary} and
+\eqref{eq:candidate-boundary-value}.  From any interior initial state, the
+geometric floor dynamics in \eqref{eq:floor-geometric} make the lower boundary
+inaccessible.  Thus the following Ito calculation stays in the smooth
+interior after the upper reflection is included.
+
+For $b/r\le Z_t<z_a$, the running maximum is locally constant and the
+candidate controls attain $\Hcal V=0$.  The process $Y$ increases only when
+$Z_t=z_a$, where $V_y=0$.  Hence every drift term in
+\eqref{eq:generalized-ito} vanishes under the candidate controls, leaving
+\begin{equation}\label{eq:optimal-bellman-martingale}
+  \dd\Xi_t=e^{-\rho t}\sigma\tht(X_t,Y_t)V_x(X_t,Y_t)\dd W_t.
+\end{equation}
+
+This local martingale is a true martingale on finite horizons.  Indeed,
+\eqref{eq:investment-policy} gives
+\[
+  \sigma\tht V_x
+  =\kappa Y^{1-R}s^2J''(s).
+\]
+The explicit $J$ shows that $s^2J''(s)$ is bounded on $[a,\infty)$.  For
+$R>1$, $Y^{1-R}\le y^{1-R}$.  For $R<1$, Proposition~\ref{prop:solvency}
+and the bounded feedback ratios yield the required finite moments of $X$ and
+$Y$ on compact horizons.
+
+It remains to remove the residual term.  If $R>1$, $V\le0$, and the lower
+bound used in \eqref{eq:arbitrary-residual} squeezes
+$\E[e^{-\rho T}V(X_T,Y_T)]$ to zero.  If $0<R<1$, then under the standing
+condition $\gamma_M>0$ the reflected state lies in
+the compact ratio interval $[b/r,z_a]$, so
+\[
+  0\le V(X_T,Y_T)\le C X_T^{1-R}
+\]
+for a finite constant $C$.  Ito's formula for $X^{1-R}$, maximization of the
+quadratic investment term, and $c\ge0$ give
+\begin{equation}\label{eq:merton-moment-bound}
+  \E[e^{-\rho T}X_T^{1-R}]
+  \le x^{1-R}e^{-R\gamma_MT}\longrightarrow0.
+\end{equation}
+Thus the optimal residual vanishes for both parameter ranges.  Taking
+$T\to\infty$ in the martingale identity proves
+\eqref{eq:verification-equality}.
+\end{proof}
+
+\begin{theorem}[Verification]\label{thm:verification}
+Under Assumption~\ref{ass:verification} and $\gamma_M>0$, the candidate
+function $V$ is the value function $V^*$ in \eqref{eq:value-definition}, and
+the reflected feedback controls \eqref{eq:consumption-policy} and
+\eqref{eq:investment-policy} are optimal.
+\end{theorem}
+
+\begin{proof}
+Lemma~\ref{lem:upper-bound} bounds the utility of every admissible control by
+$V$.  Lemma~\ref{lem:equality} shows that the candidate reflected controls
+attain that bound.
+\end{proof}
+
+The well-posedness condition can also be written $R>R^*$, where
+\begin{equation}\label{eq:Rstar}
+  R^*=\frac1{2r}\left[-\left(\rho-r+\frac{\kappa^2}{2}\right)
+  +\sqrt{\left(\rho-r+\frac{\kappa^2}{2}\right)^2+2r\kappa^2}\right].
+\end{equation}
+
+\section{A domain-preserving simulation}
+
+The companion file \texttt{drawdown\_merton\_simulation.py} implements the
+dual formulas and a simulation designed around the state constraints rather
+than repairing an unconstrained wealth Euler step after the fact.
+
+\subsection{Reduced dynamics}
+
+Between reflection times, $Y$ is constant.  Define
+\begin{equation}\label{eq:tau-q}
+  \tau(z):=s(z)J''(s(z)),\qquad
+  q(z):=\frac{\ct(x,y)}{y}.
+\end{equation}
+Then
+\begin{equation}\label{eq:z-sde}
+  \dd Z_t=m(Z_t)\dd t+n(Z_t)\dd W_t,
+\end{equation}
+where
+\begin{equation}\label{eq:z-coefficients}
+  m(z)=rz+\kappa^2\tau(z)-q(z),
+  \qquad n(z)=\kappa\tau(z).
+\end{equation}
+In the floor region, the outer dual formula implies the exact identity
+\begin{equation}\label{eq:floor-risk-tolerance}
+  \tau(z)=(\alpha+1)\left(z-\frac br\right).
+\end{equation}
+Consequently, for $D_t:=Z_t-b/r$ in that region,
+\begin{equation}\label{eq:floor-geometric}
+  \dd D_t=\bigl(r+\kappa^2(\alpha+1)\bigr)D_t\dd t
+  +\kappa(\alpha+1)D_t\dd W_t.
+\end{equation}
+The lower boundary is therefore inaccessible from the interior and absorbing
+when started exactly at zero distance.
+
+\subsection{Log-distance Euler and upper reflection}
+
+For $D_t>0$, simulate $L_t:=\log D_t$.  Ito's formula gives
+\begin{equation}\label{eq:log-distance-sde}
+  \dd L_t=\left(\frac{m(Z_t)}{D_t}
+  -\frac12\frac{n(Z_t)^2}{D_t^2}\right)\dd t
+  +\frac{n(Z_t)}{D_t}\dd W_t.
+\end{equation}
+An Euler step applied to $L$ produces
+$Z_{n+1}^{\mathrm{pre}}=b/r+e^{L_{n+1}}>b/r$ automatically.  No artificial
+wealth injection is required at the lower boundary.
+
+The discrete upper-reflection step is
+\begin{equation}\label{eq:discrete-reflection}
+  \begin{split}
+  Y_{n+1}&=Y_n\max\left(1,\frac{Z_{n+1}^{\mathrm{pre}}}{z_a}\right),\\
+  Z_{n+1}&=\min\left(Z_{n+1}^{\mathrm{pre}},z_a\right),\\
+  X_{n+1}&=Y_{n+1}Z_{n+1}.
+  \end{split}
+\end{equation}
+If reflection occurs, this leaves the pre-reflection wealth
+$Y_nZ_{n+1}^{\mathrm{pre}}$ unchanged and raises $Y$ just enough to restore
+$Z=z_a$.  The same projection is applied at time zero when $x/y>z_a$, and its
+logarithmic regulator increment is recorded.  The increments in the discrete
+$Y$ path approximate a continuous
+reflection regulator.  They should not be interpreted as economically
+meaningful ``jump counts,'' and the fraction of grid points at $z_a$ is not a
+continuous-time occupation probability.
+
+\subsection{Numerical safeguards and tests}
+
+The implementation performs the following checks before returning a path:
+\begin{itemize}
+  \item $Q_1$ has roots $-\alpha<0<1<\beta$, and $Q_2$ has a unique root
+  $a\in(0,1)$;
+  \item $J,J',J''$ satisfy smooth fit at $a$, $1$, and $b^{-R}$;
+  \item the characteristic equation, free-boundary equation, all four dual
+  ODEs, both inactive variational-inequality branches, and the inverse map
+  $-J'(s(z))=z$ have small numerical residuals;
+  \item $J'<0$, $J''>0$, and
+  $b/r<\zhat<z_1<z_a$;
+  \item root finding is bracketed by the correct dual interval and never uses
+  a silent midpoint fallback;
+  \item every simulated state obeys
+  \[
+    b/r\le Z_n\le z_a,\quad
+    Y_{n+1}\ge Y_n,\quad
+    bY_n\le\ct_n\le Y_n,\quad X_n=Y_nZ_n;
+  \]
+  \item at fixed $\kappa$, common Brownian increments produce identical
+  $Z$, $Y$, and consumption paths across different $(\mu,\sigma)$ pairs, as
+  implied by \eqref{eq:z-coefficients}, while the risky dollar holding scales
+  as $1/\sigma$;
+  \item the exact lower-bound state is absorbing, an initial state above
+  $z_a$ is reflected without changing wealth, both $R>1$ and a well-posed
+  $0<R<1$ case run successfully, and a deterministic time-step refinement
+  converges toward the fine-grid solution;
+  \item nonfinite parameters, initial values, and Brownian draws are rejected
+  rather than propagating a path of silent \texttt{NaN} values.
+\end{itemize}
+
+For the parameter set used in Figure 2 of Arun (2013),
+\[
+  b=0.7,\quad R=2,\quad\rho=0.02,\quad r=0.05,
+  \quad\sigma=0.35,\quad\mu=0.14,
+\]
+the implementation obtains
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Quantity & $b/r$ & $\zhat$ & $z_1$ & $z_a$\\
+\midrule
+Value & 14.000000 & 18.281475 & 23.905505 & 28.548686\\
+\bottomrule
+\end{tabular}
+\end{center}
+These values reproduce the analytical thresholds.  Figure~\ref{fig:baseline}
+shows one reproducible path with seed zero, $T=10$, and $\Delta t=10^{-3}$.
+It is an illustration, not a comparative-statics estimate.  Comparative
+claims should be based on many paths with common random numbers, confidence
+intervals, and a time-step refinement study.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{drawdown_merton_baseline.png}
+  \caption{Domain-preserving baseline simulation.  The ratio remains in
+  $[b/r,z_a]$ by construction, while the consumption rule remains in
+  $[bY,Y]$.  The stepwise appearance of $Y$ is a discrete approximation to
+  the continuous reflection regulator.}
+  \label{fig:baseline}
+\end{figure}
+
+\section{What has and has not been proved}
+
+The verification separates four logically different tasks:
+\begin{enumerate}
+  \item The explicit dual formulas produce a smooth, decreasing, convex $J$.
+  \item The corrected inverse-marginal-value definitions map the dual
+  breakpoints into the three primal thresholds.
+  \item The HJB variational inequality and the generalized Ito argument give
+  the upper bound for every admissible control, including controls whose
+  running maximum has jumps.
+  \item Strong existence, finite-horizon martingale integrability, and
+  transversality turn the candidate reflected feedback into an optimizer.
+\end{enumerate}
+
+The report does not claim that a single simulated trajectory proves a
+comparative-static statement.  It also does not extend the closed-form
+normalization to $R=1$.  Both would require separate work.
+
+\appendix
+
+\section{Dual coefficients}\label{app:coefficients}
+
+Let
+\[
+  R'=\frac1R,
+  \qquad
+  \gamma_M=\frac1R\left[
+  \rho-(1-R)\left(r+\frac{\kappa^2}{2R}\right)\right].
+\]
+Define
+\begin{equation}\label{eq:C}
+  C=\frac{b^{1+R(\beta-1)}-1}{\beta(\alpha+\beta)}
+  \left[
+  \frac{R(\alpha+1)-1}{R\gamma_M}-\frac{\alpha+1}{r}
+  \right].
+\end{equation}
+The free dual boundary $a$ is the unique root in $(0,1)$ of
+\begin{equation}\label{eq:Q2}
+  Q_2(t)=(\alpha+\beta)\bigl(R(\beta-1)+1\bigr)Ct^\beta
+  -\frac{\alpha+1}{r}t+\frac\alpha\rho.
+\end{equation}
+The remaining coefficients are
+\begin{align}
+  A={}&\frac{a^{R'-1}}{\gamma_M}
+  \left(\frac1{1-R}-a\right),\\
+  B={}&\frac{a^\alpha}{(\alpha+\beta)(R(\alpha+1)-1)}
+  \left(\frac\beta\rho+\frac{(1-\beta)a}{r}\right),\\
+  D={}&B+\frac1{\alpha(\alpha+\beta)}
+  \left[\frac{\beta-1}{r}
+  -\frac{1+R(\beta-1)}{R\gamma_M}\right],\\
+  E={}&\frac{b^{1+R(\beta-1)}}{\beta(\alpha+\beta)}
+  \left[\frac{R(\alpha+1)-1}{R\gamma_M}
+  -\frac{\alpha+1}{r}\right],\\
+  F={}&B+\frac{1-b^{1-R(\alpha+1)}}{\alpha(\alpha+\beta)}
+  \left[\frac{\beta-1}{r}
+  -\frac{1+R(\beta-1)}{R\gamma_M}\right].
+\end{align}
+
+The boundary conditions encoded by the outer branch of $J$ are
+\[
+  sJ''(s)\longrightarrow0,
+  \qquad
+  J(s)+\frac brs-\frac{U(b)}\rho\longrightarrow0
+  \qquad (s\to\infty).
+\]
+
+\section{Reproducibility}
+
+From the directory containing this report, run
+\begin{lstlisting}[language=bash,basicstyle=\ttfamily\small,
+  backgroundcolor=\color{lightgray},frame=single]
+python drawdown_merton_simulation.py --self-test
+python drawdown_merton_simulation.py --output-dir . \
+  --horizon 10 --dt 0.001 --seed 0
+\end{lstlisting}
+The first command checks the analytical and numerical invariants.  The second
+writes \path{drawdown_merton_baseline.csv} and
+\path{drawdown_merton_baseline.png}.  A smaller time step should be used as a
+convergence check before interpreting path-dependent statistics.
+
+\begin{thebibliography}{9}
+
+\bibitem{Arun2013}
+T. Arun,
+\emph{The Merton Problem with a Drawdown Constraint on Consumption},
+2013.
+
+\bibitem{Dybvig1995}
+P. H. Dybvig,
+\emph{Duesenberry's Ratcheting of Consumption: Optimal Dynamic Consumption
+and Investment Given Intolerance for any Decline in Standard of Living},
+Review of Economic Studies, 62(2), 1995.
+
+\bibitem{KaratzasShreve1998}
+I. Karatzas and S. E. Shreve,
+\emph{Methods of Mathematical Finance}, Springer, 1998.
+
+\bibitem{Rockafellar1970}
+R. T. Rockafellar,
+\emph{Convex Analysis}, Princeton University Press, 1970.
+
+\end{thebibliography}
+
+\end{document}
