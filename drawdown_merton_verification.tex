@@ -69,7 +69,7 @@
 \title{\textbf{Merton Consumption with a Drawdown Constraint}\\[3mm]
 \large Correct thresholds, verification, and a domain-preserving simulation}
 \author{Jordan Chua \and Joshua Cheng}
-\date{\today}
+\date{Wednesday, December 17, 2025}
 
 \begin{document}
 
@@ -96,6 +96,7 @@ well-posedness parameter $\gamma_M$ is strictly positive.  The logarithmic
 case $R=1$ requires a separate normalization and is not claimed here.
 \end{abstract}
 
+\clearpage
 \tableofcontents
 \newpage
 
@@ -806,8 +807,8 @@ The implementation performs the following checks before returning a path:
   \item $Q_1$ has roots $-\alpha<0<1<\beta$, and $Q_2$ has a unique root
   $a\in(0,1)$;
   \item $J,J',J''$ satisfy smooth fit at $a$, $1$, and $b^{-R}$;
-  \item the characteristic equation, free-boundary equation, all four dual
-  ODEs, both inactive variational-inequality branches, and the inverse map
+  \item the characteristic and free-boundary equations, all four dual ODEs,
+  both inactive branches of the variational inequality, and the inverse map
   $-J'(s(z))=z$ have small numerical residuals;
   \item $J'<0$, $J''>0$, and
   $b/r<\zhat<z_1<z_a$;
